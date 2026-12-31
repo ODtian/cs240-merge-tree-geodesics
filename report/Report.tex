@@ -1,0 +1,362 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[hmargin=27mm,vmargin=26mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,graphicx}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage[font=small,labelfont=normalfont]{caption}
+\usepackage[hidelinks]{hyperref}
+\input{measurements}
+\newtheorem{lemma}{Lemma}
+\newtheorem{theorem}{Theorem}
+\DeclareMathOperator{\match}{Match}
+\DeclareMathOperator{\parof}{par}
+\DeclareMathOperator{\dep}{depth}
+\newcommand{\dist}{\delta_{\mathrm P}}
+\newcommand{\R}{\mathcal R}
+\newcommand{\subt}[2]{T_{#1}[#2]}
+\newcommand{\tot}{\mathcal L}
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{\nolinkurl{doi:#1}}}
+\setlength{\emergencystretch}{1em}
+\widowpenalty=9000
+\clubpenalty=9000
+\raggedbottom
+\title{Computing merge tree geodesics in cubic time}
+\author{\authorLine}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The path mapping distance between two merge trees is the minimum cost of matching downward paths and deleting or inserting the remaining edges. The standard dynamic program records the start and end of a path in each tree. We show that a state needs only the two ends if the transition into that state accounts for the entire cost of the incoming paths. Direct evaluation still takes quartic time. For the absolute difference of path lengths, a monotone sweep evaluates all candidate starts on one ancestor chain in a single pass. Given two trees with at most \(N\) vertices each, the algorithm recovers an optimal mapping and a point on the associated geodesic in \(O(N^3)\) time and \(O(N^2)\) space. The computed optima agreed with exhaustive enumeration on \(71{,}824\) small tree pairs. On 128-vertex inputs, direct evaluation took \(\balancedGain\) times as long as the sweep on balanced trees and \(\combGain\) times as long on combs.
+\end{abstract}
+
+\section{Introduction}
+
+Consider the regions of a terrain that lie above a given elevation. As the threshold decreases, isolated regions appear near peaks and join at saddles. A merge tree records these events. A small peak present in one sampling of the terrain may disappear in another. In that case, a sequence of edges in the first tree can correspond to a single edge in the second. The length of the entire sequence, rather than the number of its edges, determines the cost of this correspondence.
+
+Wetzels et al.~\cite{geo} construct a shortest path between two merge trees from an optimal correspondence of this kind. Their construction separates the discrete choice of a mapping from the interpolation of its lengths. Once the mapping is known, interpolation takes linear time. Computing the mapping is more expensive. The algorithm of Wetzels and Garth~\cite{edit} considers pairs of paths. A tree with \(N\) vertices can have \(\Theta(N^2)\) downward paths even if no vertex has more than two children. The resulting table can therefore contain \(\Theta(N^4)\) entries.
+
+The two endpoints of an unfinished path do not play interchangeable roles. Its start determines the length already accumulated, whereas its end determines which branches remain available. Simply discarding the starts loses information about the cost of extending the paths. We instead charge each pair of paths in the transition that selects its ends. The subsequent subproblem depends only on those ends. This change reduces storage, but it does not by itself reduce the number of candidate path pairs.
+
+We derive a second change that reduces this number of explicit comparisons. For a fixed endpoint in one tree, moving the start toward the root orders the path lengths monotonically. We use this order to replace repeated maximizations by a sweep. The analysis predicts that the effect of the sweep depends on the depth distribution of the trees. We test this prediction by varying the depth distribution at fixed vertex count and comparing two implementations of the same recurrence. Throughout, the objective is the pairwise path mapping distance of~\cite{geo}; the optimization of a barycenter over several input trees is a separate problem.
+
+\section{Methods}
+
+\subsection{Path mappings and their cost}
+
+Let \(T_1,T_2\) be unordered rooted trees with \(n,m\) vertices and roots \(r_1,r_2\), respectively. The root of each tree has one child, and every other internal vertex has at least two. An edge \(e\) has positive length \(\ell(e)\). We write \(C_i(p)\) for the children of \(p\), \(\subt{i}{p}\) for the subtree including \(p\), and \(d_i(p)\) for its distance from the root. If \(p\) is a strict ancestor of \(x\), the path \(p\leadsto x\) has length \(L_i(p,x)=d_i(x)-d_i(p)\). A path always contains at least one edge.
+
+A path mapping \(M\) pairs paths one-to-one. No edge of either tree can occur in two pairs. The two starts of a pair must be the roots or the corresponding ends of an earlier pair. These are the conditions of Definition~2 in~\cite{geo}. Write \(U_i(M)\) for the unused edges of \(T_i\). With \(P,Q\) denoting paths and \(\ell(P)\) the sum of the lengths of their edges, the objective is
+\begin{equation}
+\label{eq:cost}
+\dist(T_1,T_2)=\min_M
+\left\{\sum_{(P,Q)\in M}|\ell(P)-\ell(Q)|
++\sum_{i=1}^2\ \sum_{e\in U_i(M)}\ell(e)\right\}.
+\end{equation}
+Thus two edges of equal length are still charged separately if both are unused. We seek one minimizing mapping, not just the value of~\eqref{eq:cost}.
+
+\begin{figure}[htbp]
+\centering
+\pathFigure
+\caption{An optimal path mapping and its midpoint. Labels denote path lengths. The two segments of the left stem have total length 5. Matching this stem to the right stem costs 1, each upper path contributes 1, and deleting the dashed branch costs 1. The total distance is 4. Horizontal position has no role in the cost.}
+\label{fig:tree}
+\end{figure}
+
+\subsection{Reference recurrence}
+
+The reference algorithm~\cite{edit} keeps two paths \(p\leadsto x\) and \(q\leadsto y\) open. Let \(\R(p,x,q,y)\) be the minimum cost for these paths together with the subtrees below \(x,y\). Side branches at interior vertices of the two paths have already been charged. Let \(B_i(x)\) be the total length strictly below \(x\), and put \(M_i(u)=\ell(\parof(u),u)+B_i(u)\) for a non-root vertex \(u\). For two child sets \(X,Y\), denote by \(\match(X,Y;w)\) the maximum sum of weights over all partial one-to-one matchings between \(X\) and \(Y\).
+
+When both paths end, pairing children \(u,v\) replaces the cost of deleting and inserting their branches by the cost of recursively matching them. The saving is
+\begin{equation}
+\label{eq:child}
+g_{xy}(u,v)=M_1(u)+M_2(v)-\R(x,u,y,v).
+\end{equation}
+Alternatively, a path may continue through a child \(u\) of \(x\). Its side branches then cost \(B_1(x)-M_1(u)\). For example, in Figure~\ref{fig:tree} the left path continues past the lower fork and incurs a cost of 1 for the dashed edge. Algorithm~\ref{alg:ref} compares this option with extending the other path and with ending both. Here \(c_i\) denotes the unique child of \(r_i\).
+
+\begin{algorithm}[htbp]
+\caption{Reference recurrence for two open paths~\cite{edit}}\label{alg:ref}
+\small
+\begin{algorithmic}[1]
+\ForAll{non-root \(x,y\) in nested postorders of \(T_1,T_2\)}
+  \State \(X\gets C_1(x)\), \(Y\gets C_2(y)\)
+  \ForAll{strict ancestors \(p\) of \(x\) and \(q\) of \(y\)}
+    \State \(z\gets+\infty\)
+    \If{both \(X,Y\) are empty or both are nonempty}
+      \State \(z\gets |L_1(p,x)-L_2(q,y)|+B_1(x)+B_2(y)-\match(X,Y;g_{xy})\)
+    \EndIf
+    \ForAll{\(u\in X\)}
+      \State \(z\gets\min\{z,\R(p,u,q,y)+B_1(x)-M_1(u)\}\)
+    \EndFor
+    \ForAll{\(v\in Y\)}
+      \State \(z\gets\min\{z,\R(p,x,q,v)+B_2(y)-M_2(v)\}\)
+    \EndFor
+    \State \(\R(p,x,q,y)\gets z\)
+  \EndFor
+\EndFor
+\State \Return \(\R(r_1,c_1,r_2,c_2)\) and a mapping obtained by tracing minimizing choices
+\end{algorithmic}
+\end{algorithm}
+
+If a path continues through \(x\), no matched path can start at \(x\): its predecessor would have to end at \(x\) and reuse the incoming edge. This proves the side-branch charge on both sides. If neither path continues, the first edges of the subsequent paths induce a child matching. If just one path can continue, it suffices to extend it to a leaf, as proved below. Each recursive call descends in at least one tree.
+
+\subsection{A recurrence on pairs of vertices}
+
+Write \(\tot\) for the total edge length of the two trees. The empty mapping has cost \(\tot\). Replacing deletion and insertion of paths of lengths \(a,b\) by a match reduces this cost by
+\begin{equation}
+\label{eq:save}
+a+b-|a-b|=2\min\{a,b\}.
+\end{equation}
+The reductions for different matched pairs add because their edges are disjoint. It is therefore equivalent to maximize the sum of the shorter lengths of the matched paths.
+
+Let \(F(p,q)\) be this maximum sum for paths starting at or below corresponding vertices \(p,q\), excluding the two paths entering them. The incoming paths, if present, have already been charged in full. For \(u\in C_1(p)\) and \(v\in C_2(q)\), define
+\begin{align}
+\label{eq:weight}
+ W(u,v)&=\max_{\substack{x\in \subt{1}{u}\\y\in \subt{2}{v}}}
+ \left\{F(x,y)+\min\{L_1(p,x),L_2(q,y)\}\right\},\\
+\label{eq:rec}
+ F(p,q)&=\match(C_1(p),C_2(q);W).
+\end{align}
+Here \(u,v\) identify the two starts uniquely, since \(p=\parof(u)\) and \(q=\parof(v)\). If either child set is empty, \(F(p,q)=0\).
+
+\begin{lemma}\label{lem:rec}
+Equations~\eqref{eq:weight} and~\eqref{eq:rec} give
+\(\dist(T_1,T_2)=\tot-2F(r_1,r_2)\).
+\end{lemma}
+\begin{proof}
+Consider any feasible continuation from \(p,q\). Distinct paths leaving \(p\) use distinct first edges, and the same is true at \(q\). Thus their first children form a partial matching. For a selected child pair \(u,v\), let the first paths end at \(x,y\). No side branch leaving an interior vertex of either path can contain a matched edge, by the incoming-edge argument used for Algorithm~\ref{alg:ref}. All subsequent matches in those two branches must therefore descend from \(x,y\). By induction on the height of the left subtree, their contribution is at most \(F(x,y)\). Including the first two paths gives at most \(W(u,v)\).
+
+Conversely, take a maximizing child matching and, for each selected pair, endpoints attaining~\eqref{eq:weight}. Attach an optimal continuation at those endpoints. Paths in distinct child pairs lie in disjoint subtrees. Within one child pair the continuation meets the initial paths only at their ends. This constructs a feasible continuation attaining the sum in~\eqref{eq:rec}. The empty child-set case starts the induction. Applying~\eqref{eq:save} at the roots proves the claim.
+\end{proof}
+
+If \(x\) is a leaf and \(y\) is not, no further matched paths can start at the pair. Extending the second path to a leaf increases \(b\) and leaves \(a\) fixed. By~\eqref{eq:save} the total saving cannot decrease. If the original choice was optimal, the extension must tie it. This observation justifies both the leaf case in Algorithm~\ref{alg:ref} and the normalization of terminal paths during traceback.
+
+\subsection{Evaluating the endpoint maximum}
+
+For fixed \(p,u,y\), let \(S_u=(x_1,\ldots,x_k)\) contain the vertices of \(\subt{1}{u}\) in nondecreasing order of \(d_1\). Write \(a_j=L_1(p,x_j)\) and \(s_j=F(x_j,y)\). Each strict ancestor \(q\) of \(y\) supplies a threshold \(b=L_2(q,y)\). Its contribution to the weight of \(u\) and the first child on \(q\leadsto y\) is
+\begin{equation}
+\label{eq:split}
+\begin{split}
+H(b)&=\max_{1\le j\le k}\{s_j+\min(a_j,b)\}\\
+    &=\max\left\{\max_{a_j\le b}(s_j+a_j),\
+                       b+\max_{a_j>b}s_j\right\}.
+\end{split}
+\end{equation}
+We assign the value \(-\infty\) to an empty maximum. The first term depends on a prefix of \(S_u\) and the second on the remaining suffix. When \(q\) moves from the parent of \(y\) toward the root, \(b\) increases. No index has to move from the prefix back to the suffix.
+
+\begin{algorithm}[htbp]
+\caption{Vertex-pair recurrence with a monotone sweep}\label{alg:sweep}
+\small
+\begin{algorithmic}[1]
+\State Put the smaller tree first; initialize \(W\) to zero
+\State Build \(S_u\) for each non-root \(u\) by appending vertices in order of \(d_1\)
+\ForAll{\(p\) in postorder of \(T_1\)}
+  \ForAll{\(u\in C_1(p)\) and \(y\in T_2\setminus\{r_2\}\)}
+    \State \(k\gets |S_u|\); \(U_{k+1}\gets-\infty\)
+    \For{\(j=k,k-1,\ldots,1\)}
+      \State \(U_j\gets\max\{F(x_j,y),U_{j+1}\}\)
+    \EndFor
+    \State \(i\gets 1\); \(P\gets-\infty\); \(v\gets y\)
+    \While{\(v\ne r_2\)}
+      \State \(q\gets\parof(v)\); \(b\gets L_2(q,y)\)
+      \While{\(i\le k\) and \(L_1(p,x_i)\le b\)}
+        \State \(P\gets\max\{P,F(x_i,y)+L_1(p,x_i)\}\); \(i\gets i+1\)
+      \EndWhile
+      \State \(W(u,v)\gets\max\{W(u,v),P,b+U_i\}\); \(v\gets q\)
+    \EndWhile
+  \EndFor
+  \ForAll{\(q\in T_2\)}
+    \State \(F(p,q)\gets\match(C_1(p),C_2(q);W)\)
+  \EndFor
+\EndFor
+\State \Return \(\tot-2F(r_1,r_2)\) and the paths recovered from maximizing endpoints
+\end{algorithmic}
+\end{algorithm}
+
+\begin{lemma}\label{lem:scan}
+Algorithm~\ref{alg:sweep} computes every weight in~\eqref{eq:weight} exactly.
+\end{lemma}
+\begin{proof}
+All \(F(x_j,y)\) used for \(p\) are final because \(x_j\) is a strict descendant of \(p\). At the update of \(W(u,v)\), the pointer \(i\) is the first index whose length exceeds \(b\), or \(k+1\) if no such index exists. The running value \(P\) is the maximum of \(s_j+a_j\) for \(j<i\); \(U_i\) is the maximum of \(s_j\) for \(j\ge i\). Hence the two candidates give precisely~\eqref{eq:split}. For fixed \(v\), the chain from \(y\) visits \(v\) once if \(y\in\subt{2}{v}\) and never otherwise. Maximizing over these visits supplies exactly the outer maximum over \(y\) in~\eqref{eq:weight}.
+\end{proof}
+
+\subsection{Traceback and geodesic reconstruction}
+
+Each maximum stores an attaining index. Starting at the roots, we recompute the selected child assignment from \(W\). For every chosen pair \(u,v\), we retrieve the endpoints \(x,y\), emit the path pair, and continue from \(x,y\). A tie can give different optimal mappings in the two algorithms. Equality of distances, rather than equality of vertex identifiers in the output, is the appropriate comparison.
+
+For a matched pair of lengths \(a,b\), the corresponding path in the interpolated tree \(G(t)\) has length \((1-t)a+tb\). Following~\cite[Supplement~A]{geo}, we place each interior vertex at its original fraction of the path length. We merge the two sorted sequences of fractions and identify equal fractions. Unmatched branches in the first and second trees are scaled by \(1-t\) and \(t\), respectively. Figure~\ref{fig:tree} illustrates why a branch point on a matched path need not have a counterpart in the other tree.
+
+For \(0\le s<t\le1\), the induced correspondence between \(G(s)\) and \(G(t)\) costs at most \((t-s)\dist(T_1,T_2)\). Indeed, each subsegment occupies a fixed fraction of its matched path, so its absolute length change is that fraction of \((t-s)|a-b|\). At an input endpoint the subsegments are compared as one path. The unmatched branches also change linearly. Applying the triangle inequality to the three intervals cut by \(s,t\) shows that none of the bounds can be strict. Thus the recovered mapping defines a constant-speed geodesic.
+
+\subsection{Complexity}
+
+Let \(A_i=\sum_{x\in T_i}\dep_i(x)\), where depth counts edges, not their lengths. Each vertex has as many strict ancestors as its depth. Thus \(A_i\) counts nonempty downward paths. A compact implementation of Algorithm~\ref{alg:ref} has exactly \(A_1A_2\) nonempty path-pair states. With bounded degree, each takes constant time. Direct evaluation of~\eqref{eq:weight} reduces the size of the table but leaves the number of endpoint comparisons unchanged:
+\begin{equation}
+\label{eq:count}
+\sum_{u\ne r_1}\sum_{v\ne r_2}|\subt{1}{u}|\,|\subt{2}{v}|
+=\left(\sum_{u\ne r_1}|\subt{1}{u}|\right)
+ \left(\sum_{v\ne r_2}|\subt{2}{v}|\right)=A_1A_2.
+\end{equation}
+
+\begin{theorem}\label{thm:cost}
+For bounded-degree trees, Algorithm~\ref{alg:sweep} returns an optimal path mapping and constructs one interpolated tree in \(O(mA_1+nA_2)\) time and \(O(nm)\) space. With arbitrary degrees, the time bound has an additional \(O(nm\min(n,m))\) term.
+\end{theorem}
+\begin{proof}
+Assume \(n\le m\) after swapping the inputs if necessary. Sort the first tree's vertices once by \(d_1\). For each vertex \(x\) in this order, append \(x\) to \(S_u\) for every non-root \(u\) on the path from \(x\) to the root, including \(x\) itself. There are exactly \(A_1\) appends. The lists take \(O(n\log n+A_1)\) time to build and \(O(A_1)\subseteq O(nm)\) space.
+
+For fixed \(u,y\), building the suffix array and advancing the pointer cost \(O(|\subt{1}{u}|)\) in total. The climb from \(y\) takes \(O(\dep_2(y))\) additional time. Summing over the two outer indices gives
+\begin{equation}
+\label{eq:sum}
+\sum_{u\ne r_1}\sum_{y\ne r_2}\bigl(|\subt{1}{u}|+\dep_2(y)\bigr)
+=(m-1)A_1+(n-1)A_2.
+\end{equation}
+The tables \(F,W\) and their endpoint indices occupy \(O(nm)\) space. A single suffix buffer suffices for every scan.
+
+For bounded degree, child assignments take \(O(nm)\) time altogether. Otherwise, a child pair has positive weight, so a maximum partial matching saturates the smaller child set. Rectangular assignment for degrees \(a,b\) costs \(O(ab\min(a,b))\) for nonempty sets. The sum of the degrees on each side equals its number of edges. Summing the assignment bound gives \(O(nm\min(n,m))\). Traceback repeats assignments only at visited pairs. Recovering the paths and merging their ordered fractions costs \(O(n+m)\) because paths on each side are edge-disjoint. Correctness follows from Lemmas~\ref{lem:rec} and~\ref{lem:scan}.
+\end{proof}
+
+If both inputs have \(N\) vertices, a balanced binary tree has \(A_i=\Theta(N\log N)\), whereas a binary comb has \(A_i=\Theta(N^2)\). The respective time bounds improve from \(\Theta(N^2\log^2 N)\) to \(O(N^2\log N)\) and from \(\Theta(N^4)\) to \(O(N^3)\). For general degree, the additional term in Theorem~\ref{thm:cost} is also at most cubic.
+
+\subsection{Experimental design}
+
+\paragraph{Correctness.}
+We generated all admissible unordered trees on two to seven vertices and all admissible binary trees on eight vertices, with lengths in \(\{1,2\}\). An independent checker enumerates mappings by attaching unused paths at paired endpoints. At each step it can stop and charge unused edges by~\eqref{eq:cost}. Parents precede children in the numbering. Ordering pairs by their left end identifiers visits each mapping once, since every non-root end has a unique incoming edge.
+
+We checked edge use, attachment and cost in both mappings. The reference solver also measured both distances from the sweep midpoint to the inputs. Since all path lengths are integers at most eight, scaling all three trees by \(2\operatorname{lcm}(1,\ldots,8)=1680\) makes each midpoint edge length integral. We verified integrality before rounding.
+
+\paragraph{Controlled inputs.}
+A root edge followed by a full binary tree with \(L\) leaves gives \(N=2L\) vertices. A balanced tree divides the leaves evenly at each fork; a comb separates one leaf at a time. For preorder index \(j\) and subtree leaf count \(k\), the incoming edge has length \(1+((17j+5k+b(7j+3))\bmod 31)\), where \(b=0,1\) distinguishes the two inputs.
+
+\paragraph{Effect of the sweep.}
+We compared three solvers: the four-index reference, direct evaluation of~\eqref{eq:weight}, and Algorithm~\ref{alg:sweep}. The latter two use the same vertex-pair tables, ordered lists, assignment routine and traceback rule. The direct variant scans all of \(S_u\) at each ancestor rather than maintaining prefix and suffix maxima. We fixed \(N=128\) and separated \(s\) single leaves before balancing the remainder, with \(s\in\{0,4,8,16,24,32,48,62\}\). We also tested smaller balanced trees to measure the overhead of preparing the scan.
+
+\paragraph{Scalar fields.}
+For the Cylinder2D simulation by Weinkauf~\cite{flow}, computed with Gerris~\cite{gerris}, we rounded speed magnitudes on each \(400\times50\) grid to multiples of \(0.001\). We compared the join tree at frame 0 with seven other frames. The selected offsets include 38 and 75, near a previously reported half period and full period~\cite{lookahead}. For elevation data we used a \(257\times257\) patch of Mapzen tile N37W120~\cite{terrain}, starting at zero-based row 770 and column 1310. We compared its peak tree with those of grids subsampled at strides 2, 4 and 8 over the same footprint.
+
+We extracted trees with a four-neighbor sublevel sweep, negating elevations to obtain the peak trees. At each merge the oldest component survives. We retained other branches of persistence at least \(0.015\) speed units or 8 meters, respectively. Equal-level merges were combined. A root one quantization unit above the last sweep level supplied the root edge. Both solvers received identical extracted trees.
+
+\paragraph{Measurement.}
+We compiled the C++17 implementations with Clang 18.1.2 using \texttt{-O3} and \texttt{-DNDEBUG}. All runs used one thread on an Intel Xeon E5-2698B v3 at 2.00 GHz with 64 GiB of memory under Windows 11 Pro for Workstations, build 26200. Costs use 64-bit integers; interpolated edge lengths use double precision. The reference stores only valid ancestor pairs, avoiding the padding to maximum depth in the archived code~\cite{code}.
+
+Timing includes preprocessing within each solver, optimization, traceback and one midpoint, but excludes I/O, tree extraction and verification. After warm-up we alternated the two solvers over seven trials. Three fresh processes per solver and case supplied peak working sets. We report medians and their ratios. In a separate three-solver experiment, we ran each of the six orders twice after warm-up. Each timing measured one call, except for \(N=4,8,16,32\), where we averaged \(400,400,100,10\) calls, respectively.
+
+\section{Results}
+
+\subsection{Verification}
+
+The 268 generated trees gave \(71{,}824\) ordered pairs, of which \(28{,}900\) were binary pairs. The independent checker enumerated \(25{,}202{,}272\) feasible mappings, including empty mappings. For every pair, both main solvers returned the minimum enumerated cost. Repricing the returned paths reproduced that cost, and both midpoint distances were exactly half the endpoint distance after scaling. The three solvers also agreed on every input in the depth experiment.
+
+\subsection{Running time and memory}
+
+\begin{table}[!htbp]
+\centering
+\caption{Median elapsed time and peak process working set on synthetic trees. Both inputs have \(N\) vertices and depth sum \(A\). The ratio is reference time divided by sweep time.}
+\label{tab:synthetic}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+& & & \multicolumn{2}{c}{Time (ms)} & & \multicolumn{2}{c}{Peak (MiB)}\\
+\cmidrule(lr){4-5}\cmidrule(l){7-8}
+Shape & \(N\) & \(A\) & Reference & Sweep & Ratio & Reference & Sweep\\
+\midrule
+\shapeRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+At \(N=128\), the comb has \(4{,}159\) ancestor pairs per tree, compared with 769 for the balanced tree. The reference therefore evaluates approximately \(29.25\) times as many states on the comb. The corresponding factor in~\eqref{eq:sum} is \(5.41\). The measured times rose from 16.67 to 510.11 ms for the reference and from 1.44 to 5.22 ms for the sweep (Table~\ref{tab:synthetic}). The counts predict the direction of the difference but are not themselves timing estimates.
+
+For the largest comb, the reference stored \(9{,}311^2=86{,}694{,}721\) cost entries. The two value tables of the sweep held \(2(192)^2=73{,}728\) entries. Peak process memory fell from 665.6 to 5.1 MiB. The memory ratio is smaller than the ratio of entry counts because the process also contains the endpoint indices, subtree lists, code and runtime libraries.
+
+\subsection{Separating the two changes to the algorithm}
+
+In the three-solver experiment, the reference, direct and sweep implementations took \(\shallowRef\), \(\shallowDirect\) and \(\shallowSweep\) ms, respectively, on the balanced 128-vertex pair. The corresponding times on the comb were \(\deepRef\), \(\deepDirect\) and \(\deepSweep\) ms. The direct method thus improved on the reference even though both evaluated \(A_1A_2\) candidates. The additional reduction attributable to the sweep grew with mean depth (Figure~\ref{fig:depth}). On the smallest balanced input, with four vertices per tree, the reference took \(\tinyRef\,\mu\mathrm{s}\), compared with \(\tinySweep\,\mu\mathrm{s}\) for the sweep.
+
+\begin{figure}[H]
+\centering
+\depthFigure
+\caption{Time for direct enumeration divided by time for the sweep, with 128 vertices per tree. Circles give ratios of medians. Bars show the range of paired ratios across twelve repetitions, not confidence intervals.}
+\label{fig:depth}
+\end{figure}
+
+\subsection{Comparisons of extracted trees}
+
+\begin{table}[H]
+\centering
+\caption{Comparisons against frame 0 of Cylinder2D and the original terrain patch. Costs are in thousandths of a speed unit for flow and in meters for elevation. Ratios use the same convention as Table~\ref{tab:synthetic}.}
+\label{tab:fields}
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Second input & \(n\) & \(m\) & \(\dist\) & Reference (ms) & Sweep (ms) & Ratio\\
+\midrule
+\fieldRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+Both main implementations returned the same distance in all ten field comparisons (Table~\ref{tab:fields}). Frame 75 had the lowest cost among the sampled comparisons with frame 0, and frame 19 had the highest. For the terrain patch, the cost rose from 760 to 1,591 as the stride increased from 2 to 8, while the second tree shrank from 105 to 58 vertices. The coarsest approximation therefore had the largest discrepancy but the shortest comparison time.
+
+\section{Discussion}
+
+The number of vertices alone does not determine how much work the sweep avoids. Let \(\bar h_1=A_1/(n-1)\) and \(\bar h_2=A_2/(m-1)\) be mean depths over non-root vertices. Dividing the counts in~\eqref{eq:count} and~\eqref{eq:sum} gives
+\begin{equation}
+\frac{A_1 A_2}{(m-1)A_1+(n-1)A_2}
+=\frac{\bar h_1\bar h_2}{\bar h_1+\bar h_2}.
+\label{eq:depth}
+\end{equation}
+On equal shapes the right side is half the mean depth. If one mean depth is bounded, however, so is the ratio, regardless of the depth of the other tree. In this regime the sweep need not improve the asymptotic running time.
+
+Equation~\eqref{eq:depth} compares counts, not processor time. A suffix update and a direct endpoint comparison have different costs. Sorting and constructing lists also take time, as the four-vertex result illustrates. In the fixed-size experiment both vertex-pair solvers stored the same number of values. Their increasing time ratio cannot be explained by a smaller table. The experiment does not separate the effects of memory locality and the changes in edge lengths induced by our weighting rule.
+
+The objective also limits the interpretation of the experiments. A merge tree records connectivity and scalar differences, not the positions of peaks. Equality of tree distances cannot validate spatial fidelity, and the selected flow offsets do not provide an independent estimate of the shedding period. The field results concern a single simulation and a single terrain patch. They measure the cost of comparing already extracted trees, not end-to-end processing of a sequence of grids.
+
+Finally, the reduction in~\eqref{eq:save} uses the absolute difference of path lengths. A squared edit cost would not give the same prefix and suffix maxima. The look-ahead method of Wetzels et al.~\cite{lookahead} allows additional internal-edge contractions. Its feasible set differs from that of~\eqref{eq:cost}. The present analysis establishes a time and space bound for the original path mapping objective, including recovery of a minimizing correspondence and its geodesic.
+
+\section*{Author contributions}
+\contributions
+
+\begin{thebibliography}{9}
+\small
+\bibitem{geo}
+F.~Wetzels, M.~Pont, J.~Tierny, and C.~Garth.
+Merge tree geodesics and barycenters with path mappings.
+\emph{IEEE Transactions on Visualization and Computer Graphics},
+30(1):1095--1105, 2024. \doi{10.1109/TVCG.2023.3326601}.
+
+\bibitem{edit}
+F.~Wetzels and C.~Garth.
+A deformation-based edit distance for merge trees.
+In \emph{Topological Data Analysis and Visualization (TopoInVis)},
+pp.~29--38, 2022. \doi{10.1109/TopoInVis57755.2022.00010}.
+
+\bibitem{flow}
+T.~Weinkauf and H.~Theisel.
+Streak lines as tangent curves of a derived vector field.
+\emph{IEEE Transactions on Visualization and Computer Graphics},
+16(6):1225--1234, 2010.
+\href{https://people.kth.se/~weinkauf/notes/cylinder2d.html}{Cylinder2D dataset}.
+
+\bibitem{gerris}
+S.~Popinet. Free computational fluid dynamics.
+\emph{ClusterWorld}, 2(6), 2004.
+
+\bibitem{lookahead}
+F.~Wetzels, H.~Leitte, and C.~Garth.
+Accelerating computation of stable merge tree edit distances using parameterized heuristics.
+\emph{IEEE Transactions on Visualization and Computer Graphics},
+31(6):3706--3718, 2025. \doi{10.1109/TVCG.2025.3567120}.
+
+\bibitem{terrain}
+Mapzen and Tilezen. \emph{Terrain Tiles}, Skadi elevation tile
+\href{https://s3.amazonaws.com/elevation-tiles-prod/skadi/N37/N37W120.hgt.gz}{N37W120}.
+Registry of Open Data on AWS. \url{https://registry.opendata.aws/terrain-tiles/}.
+
+\bibitem{code}
+SciVisLab and the Topology ToolKit contributors.
+\emph{scivislab/ttk: merge-tree-geodesics}, release \texttt{d1bc2ff6}.
+Zenodo, 2023. \doi{10.5281/zenodo.8160990}.
+\end{thebibliography}
+\end{document}
