@@ -1,0 +1,8 @@
+Trees: 268
+Ordered pairs: 71824
+Binary pairs: 28900
+Legal mappings (including empty): 25202272
+Reference and batched costs vs. definition: PASS
+Both certificates: PASS
+Batched midpoints checked against reference: 71824
+Invalid inputs rejected: 7

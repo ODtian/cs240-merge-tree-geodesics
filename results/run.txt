@@ -1,0 +1,5 @@
+Platform: Windows-10-10.0.26200-SP0
+Python: 3.10.8 (tags/v3.10.8:aaaf517, Oct 11 2022, 16:50:30) [MSC v.1933 64 bit (AMD64)]
+Binary SHA256: 47f6be74fabc95fdf3d777b340cb5e19586fb81ed2c3f2a9dcbb489fea9eebd2
+1 warm-up plus 7 paired runs. Alternating order. All times in ms.
+Peak: 3 fresh process runs per case and method. 0 if unavailable.

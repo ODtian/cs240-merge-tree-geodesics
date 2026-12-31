@@ -1,0 +1,13 @@
+/build/
+/rerun/
+__pycache__/
+*.pyc
+*.obj
+*.pdb
+*.ilk
+/paper/*.pdf
+/raw/
+*.zip
+*.7z
+*.am
+*.hgt.gz
