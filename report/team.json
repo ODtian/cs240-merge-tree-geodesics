@@ -1,4 +1,14 @@
 {
-  "authors": "",
-  "members": []
+  "members": [
+    {
+      "name": "Luyue Tian",
+      "student_id": "2026233156",
+      "contribution": "designed the algorithm and prepared the report."
+    },
+    {
+      "name": "Sheng Qian",
+      "student_id": "2026233140",
+      "contribution": "designed the experiments and was responsible for the presentation."
+    }
+  ]
 }

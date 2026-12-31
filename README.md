@@ -13,7 +13,7 @@ The project finds an optimal correspondence of downward paths between two positi
 | a. Original paper | [Source and DOI](paper/README.md). The local submission ZIP includes the authors’ PDF. After cloning, run `python tools/get_paper.py` to obtain the same file. |
 | b. Program source | [Two solvers](src/solvers.hpp), [assignment and verification](src/tree.hpp), [interpolation](src/interpolate.hpp), [CLI](src/main.cpp), [exhaustive oracle](tests/exhaustive.cpp). |
 | c. Executable | [mt.exe](bin/mt.exe) for Windows x64; [check.exe](bin/check.exe) verifies small trees. No data or libraries needed for the built-in demonstration. |
-| d. Experimental report | [English report](report/Report.pdf) and [LaTeX source](report/Report.tex). Methods: pp. 2–6, results: pp. 7–8, discussion: pp. 8–9. The author byline and actual division of work remain to be supplied. |
+| d. Experimental report | [English report](report/Report.pdf) and [LaTeX source](report/Report.tex). Methods: pp. 2–6, results: pp. 7–8, discussion: pp. 8–9, author contributions: p. 9. |
 
 ## Quick start
 
@@ -88,11 +88,11 @@ clang++ -std=c++17 -O3 -Wall -Wextra -DNDEBUG -fms-runtime-lib=static tests/exha
 clang++ -std=c++17 -Wall -Wextra -O3 -DNDEBUG -fms-runtime-lib=static tests/ablation.cpp -o bin/ablation.exe
 ~~~
 
-### Edit the report and add the team
+### Edit the report and author information
 
 The manuscript uses the LaTeX `article` class. Compile [Report.tex](report/Report.tex) from the report directory using Tectonic or two passes of pdfLaTeX. To use Overleaf, upload Report.tex, measurements.tex, pathFigure.pdf and depthFigure.pdf together and select Report.tex as the main file. No Python is required for this route. Edit the first two commands in measurements.tex for a one-off byline and contribution change.
 
-To regenerate the tables and figures from the raw data, install Tectonic or pdfLaTeX and use the commands below from the project root. In [report/team.json](report/team.json), set `authors` and add entries to `members`, each with `name` (including ID if appropriate) and `contribution` (actual responsibilities). This workflow overwrites measurements.tex from the data and team.json, not the manuscript. Inspect the last page after editing.
+To regenerate the tables and figures from the raw data, install Tectonic or pdfLaTeX and use the commands below from the project root. In [report/team.json](report/team.json), each entry in `members` provides a `name`, `student_id` and `contribution` (the rest of the sentence after the author name). This workflow overwrites measurements.tex from the data and team.json, not the manuscript. Inspect the last page after editing.
 
 ~~~console
 python -m pip install -r tools/requirements.txt
